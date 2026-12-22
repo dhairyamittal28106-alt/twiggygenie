@@ -37,6 +37,7 @@ import {
 import '@fontsource-variable/dm-sans'
 import '@fontsource-variable/bricolage-grotesque'
 import './style.css'
+import Swiggy from './Swiggy.jsx'
 
 const diets = {
   veg: 'Vegetarian',
@@ -406,7 +407,7 @@ function Explore({ add }) {
 function Orders({ orders, cancel }) {
   return (
     <div className="scroll explore">
-      <h2>Your orders</h2>
+      <h2>Demo orders</h2>
       {orders.length ? (
         orders.map((o) => (
           <div className="order" key={o.order_id}>
@@ -440,7 +441,7 @@ function Cart({ cart, edit, review, busy }) {
     <div className="cart panel">
       <div className="bar">
         <ShoppingBag />
-        <h2>Your cart</h2>
+        <h2>Demo cart</h2>
         <span className="badge">{n}</span>
       </div>
       {!n ? (
@@ -488,7 +489,7 @@ function Cart({ cart, edit, review, busy }) {
             Total <strong>₹{cart.total}</strong>
           </div>
           <button disabled={busy} className="primary" onClick={review}>
-            Review order <ChevronRight />
+            Review demo order <ChevronRight />
           </button>
         </div>
       )}
@@ -577,7 +578,9 @@ function Messages({ messages, send, busy, add }) {
 }
 function App() {
   const [state, set] = useState(null),
-    [page, go] = useState('Chat'),
+    [page, go] = useState(() =>
+      location.hash.startsWith('#swiggy') ? 'Swiggy' : 'Chat',
+    ),
     [modal, popup] = useState(''),
     [error, warn] = useState(''),
     [busy, lock] = useState(false),
@@ -591,6 +594,8 @@ function App() {
     voice = useRef(null)
   const fail = (e) => warn(e.message)
   function changePage(name) {
+    if (name !== 'Swiggy' && location.hash.startsWith('#swiggy'))
+      window.history.replaceState(null, '', location.pathname)
     go(name)
     popup('')
     warn('')
@@ -812,9 +817,12 @@ function App() {
               ['Chat', MessageCircle],
               ['Explore', Compass],
               ['Orders', ReceiptText],
+              ['Swiggy', Bike],
             ].map(([name, Icon]) => (
               <button
                 key={name}
+                aria-current={page === name ? 'page' : undefined}
+                disabled={busy && name === 'Swiggy'}
                 className={page === name ? 'active' : ''}
                 onClick={() => changePage(name)}
               >
@@ -826,7 +834,7 @@ function App() {
           <div className="right">
             <button className="location" onClick={() => popup('Preferences')}>
               <MapPin />
-              {profile.city}
+              {page === 'Swiggy' ? 'Preferences' : profile.city}
               <ChevronDown size={14} />
             </button>
             <button
@@ -837,170 +845,187 @@ function App() {
             >
               {email ? email[0].toUpperCase() : <UserRound />}
             </button>
-            <button
-              aria-label={'Cart, ' + total(cart) + ' items'}
-              className="mobilecart"
-              onClick={() => popup('Cart')}
-            >
-              <ShoppingBag />
-              {total(cart)}
-            </button>
+            {page !== 'Swiggy' && (
+              <button
+                aria-label={'Cart, ' + total(cart) + ' items'}
+                className="mobilecart"
+                onClick={() => popup('Cart')}
+              >
+                <ShoppingBag />
+                {total(cart)}
+              </button>
+            )}
           </div>
         </div>
       </header>
-      <main>
-        <article className="panel">
-          {page === 'Chat' ? (
-            <>
-              <div className="bar chatbar">
-                <span className="dot" />
-                Genie is online
-                <div className="right">
-                  <button
-                    title={speak ? 'Mute Genie' : 'Read replies aloud'}
-                    aria-label="Read replies aloud"
-                    aria-pressed={speak}
-                    onClick={() => {
-                      window.speechSynthesis?.cancel()
-                      audio(!speak)
+      {page === 'Swiggy' ? (
+        <Swiggy
+          key={profileKey}
+          api={api}
+          cart={cart}
+          picks={picks.slice(0, 3)}
+          profile={profile}
+          back={() => changePage('Chat')}
+        />
+      ) : (
+        <main>
+          <article className="panel">
+            {page === 'Chat' ? (
+              <>
+                <div className="bar chatbar">
+                  <span className="dot" />
+                  AccioJob demo
+                  <div className="right">
+                    <button
+                      title={speak ? 'Mute Genie' : 'Read replies aloud'}
+                      aria-label="Read replies aloud"
+                      aria-pressed={speak}
+                      onClick={() => {
+                        window.speechSynthesis?.cancel()
+                        audio(!speak)
+                      }}
+                    >
+                      {speak ? <Volume2 /> : <VolumeX />}
+                    </button>
+                    <button
+                      disabled={busy}
+                      className="new"
+                      onClick={() =>
+                        act(async () => {
+                          await api('reset', {})
+                          log([])
+                          type('')
+                        })
+                      }
+                    >
+                      <SquarePen />
+                      New chat
+                    </button>
+                  </div>
+                </div>
+                {messages.length ? (
+                  <Messages
+                    messages={messages}
+                    send={send}
+                    busy={busy}
+                    add={add}
+                  />
+                ) : (
+                  <Welcome
+                    add={add}
+                    picks={picks.slice(0, 3)}
+                    shuffle={() =>
+                      display((p) => [...p.slice(1), p[0]].filter(Boolean))
+                    }
+                  />
+                )}
+                <div className="bottom">
+                  <div className="suggestions">
+                    {[
+                      [Flame, 'Spicy under ₹300', 'Something spicy under ₹300'],
+                      [
+                        Clock3,
+                        'In 30 min',
+                        'Recommend something in 30 minutes',
+                      ],
+                      [IceCreamBowl, 'Something sweet', 'A dessert under ₹200'],
+                      [History, 'My usual', 'My usual'],
+                    ].map(([Icon, label, t]) => (
+                      <button
+                        className="pill"
+                        key={label}
+                        disabled={busy}
+                        onClick={() => send(t)}
+                      >
+                        <Icon />
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                  <form
+                    className="composer"
+                    onSubmit={(e) => {
+                      e.preventDefault()
+                      send(input)
                     }}
                   >
-                    {speak ? <Volume2 /> : <VolumeX />}
-                  </button>
-                  <button
-                    disabled={busy}
-                    className="new"
-                    onClick={() =>
-                      act(async () => {
-                        await api('reset', {})
-                        log([])
-                        type('')
-                      })
-                    }
-                  >
-                    <SquarePen />
-                    New chat
-                  </button>
-                </div>
-              </div>
-              {messages.length ? (
-                <Messages
-                  messages={messages}
-                  send={send}
-                  busy={busy}
-                  add={add}
-                />
-              ) : (
-                <Welcome
-                  add={add}
-                  picks={picks.slice(0, 3)}
-                  shuffle={() =>
-                    display((p) => [...p.slice(1), p[0]].filter(Boolean))
-                  }
-                />
-              )}
-              <div className="bottom">
-                <div className="suggestions">
-                  {[
-                    [Flame, 'Spicy under ₹300', 'Something spicy under ₹300'],
-                    [Clock3, 'In 30 min', 'Recommend something in 30 minutes'],
-                    [IceCreamBowl, 'Something sweet', 'A dessert under ₹200'],
-                    [History, 'My usual', 'My usual'],
-                  ].map(([Icon, label, t]) => (
+                    <input
+                      aria-label="Message Genie"
+                      placeholder={
+                        listening
+                          ? 'Listening…'
+                          : 'Ask Genie to find your next meal…'
+                      }
+                      maxLength={500}
+                      value={input}
+                      onChange={(e) => type(e.target.value)}
+                    />
                     <button
-                      className="pill"
-                      key={label}
-                      disabled={busy}
-                      onClick={() => send(t)}
+                      type="button"
+                      aria-label="Voice input"
+                      aria-pressed={listening}
+                      onClick={mic}
                     >
-                      <Icon />
-                      {label}
+                      {listening ? <AudioLines /> : <Mic />}
                     </button>
-                  ))}
+                    <button
+                      className="send"
+                      aria-label="Send message"
+                      disabled={busy || !input.trim()}
+                    >
+                      <ArrowUp />
+                    </button>
+                  </form>
                 </div>
-                <form
-                  className="composer"
-                  onSubmit={(e) => {
-                    e.preventDefault()
-                    send(input)
-                  }}
-                >
-                  <input
-                    aria-label="Message Genie"
-                    placeholder={
-                      listening
-                        ? 'Listening…'
-                        : 'Ask Genie to find your next meal…'
-                    }
-                    maxLength={500}
-                    value={input}
-                    onChange={(e) => type(e.target.value)}
-                  />
-                  <button
-                    type="button"
-                    aria-label="Voice input"
-                    aria-pressed={listening}
-                    onClick={mic}
-                  >
-                    {listening ? <AudioLines /> : <Mic />}
-                  </button>
-                  <button
-                    className="send"
-                    aria-label="Send message"
-                    disabled={busy || !input.trim()}
-                  >
-                    <ArrowUp />
-                  </button>
-                </form>
+              </>
+            ) : page === 'Explore' ? (
+              <Explore key={profileKey} add={add} />
+            ) : (
+              <Orders
+                orders={orders}
+                cancel={(order_id) =>
+                  act(() => tool('cancel_order', { order_id }))
+                }
+              />
+            )}
+          </article>
+          <aside>
+            {cartPanel}
+            <div className="panel prefs">
+              <div className="row">
+                <h3>
+                  <SlidersHorizontal />
+                  Preferences
+                </h3>
+                <button className="link" onClick={() => popup('Preferences')}>
+                  Edit
+                </button>
               </div>
-            </>
-          ) : page === 'Explore' ? (
-            <Explore key={profileKey} add={add} />
-          ) : (
-            <Orders
-              orders={orders}
-              cancel={(order_id) =>
-                act(() => tool('cancel_order', { order_id }))
-              }
-            />
-          )}
-        </article>
-        <aside>
-          {cartPanel}
-          <div className="panel prefs">
-            <div className="row">
-              <h3>
-                <SlidersHorizontal />
-                Preferences
-              </h3>
-              <button className="link" onClick={() => popup('Preferences')}>
-                Edit
-              </button>
+              <div className="row">
+                <span>
+                  <Leaf />
+                  Diet
+                </span>
+                <b>{diets[profile.diet]}</b>
+              </div>
+              <div className="row">
+                <span>
+                  <ShieldCheck />
+                  Allergens
+                </span>
+                <b>{profile.allergens.map(clean).join(', ') || 'None'}</b>
+              </div>
+              <div className="row">
+                <span>
+                  <Wallet />
+                  Budget
+                </span>
+                <b>₹{profile.budget}</b>
+              </div>
             </div>
-            <div className="row">
-              <span>
-                <Leaf />
-                Diet
-              </span>
-              <b>{diets[profile.diet]}</b>
-            </div>
-            <div className="row">
-              <span>
-                <ShieldCheck />
-                Allergens
-              </span>
-              <b>{profile.allergens.map(clean).join(', ') || 'None'}</b>
-            </div>
-            <div className="row">
-              <span>
-                <Wallet />
-                Budget
-              </span>
-              <b>₹{profile.budget}</b>
-            </div>
-          </div>
-        </aside>
-      </main>
+          </aside>
+        </main>
+      )}
       {modal ? (
         <Modal
           title={modal === 'Account' && !email ? 'Welcome to Twiggy' : modal}

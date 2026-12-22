@@ -2,7 +2,7 @@
 
 [Open the live app](https://twiggygenie-bice.vercel.app) · [MCP endpoint](https://twiggygenie-bice.vercel.app/mcp) (authenticated POST)
 
-Order a simulated meal in chat, browse menus, or connect an MCP client. The catalogue contains the supplied 120 restaurants and 3,000 dishes across six cities. No payments or real deliveries occur.
+Order a simulated meal in chat, browse menus, or connect an MCP client. The catalogue contains the supplied 120 restaurants and 3,000 dishes across six cities. Chat, Explore, Orders and the eight demo MCP tools only simulate purchases. The separate [Swiggy tab](https://twiggygenie-bice.vercel.app/#swiggy) lets visitors copy a dish name and open Swiggy search.
 
 ## Run locally
 
@@ -31,6 +31,16 @@ GENIE_API_KEY=
 ```
 
 Restart the server after updating these settings. If the model times out after 20 seconds or gives an unsupported response, Genie falls back to clarification.
+
+## Swiggy Food
+
+**AccioJob demo** opens by default. Leave `SWIGGY_MODE` unset for judging. The public Swiggy tab suggests dish names from the demo cart or recommendations. Copy a name, open Swiggy search, paste it and complete checkout there. Prices and availability can differ. The link sends no cart, profile or address.
+
+**Local development** uses `SWIGGY_MODE=local` in the ignored `.env`. Restart the server and open [localhost:3000/#swiggy](http://localhost:3000/#swiggy). Only this exact localhost origin on a loopback connection enables local sign-in. The server can register an OAuth client for `http://localhost:3000/api/swiggy/callback` or reuse `SWIGGY_LOCAL_CLIENT_ID`. Enter your phone and OTP only on Swiggy. Local mode targets the live Food service. Adding a dish changes your Swiggy cart and confirming a real order can incur charges and trigger delivery. Use `npm test` for a simulated provider.
+
+**Direct checkout** requires a connected account and a saved Swiggy address. It supports simple items, checks the cart is empty before adding and requires a separate review and confirmation. The limit including fees is the lower of ₹1,000 and your profile budget. Only pay on delivery is supported. Profiles with allergies or Jain requirements cannot check out here. Eggetarian profiles get vegetarian results. Check ingredients with the restaurant. Use Swiggy for customizations, payment alternatives, cancellations and order history.
+
+**Hosted access** requires [Swiggy review and redirect approval](https://mcp.swiggy.com/builders/docs/operate/access/). Request Food access through [Builders Club](https://mcp.swiggy.com/builders/access/) with the exact callback `https://twiggygenie-bice.vercel.app/api/swiggy/callback` for this site. After approval, configure `SWIGGY_ORIGIN` with the HTTPS origin without a trailing slash, a private random 32-byte base64url `SWIGGY_SESSION_KEY` and the matching `SWIGGY_CLIENT_ID` if provided. Use `SWIGGY_MODE=staging` to validate the integration before enabling `production` with the corresponding approval and credentials. Redeploy after changing settings. Remove the mode to restore external checkout.
 
 ## Connect an MCP client
 

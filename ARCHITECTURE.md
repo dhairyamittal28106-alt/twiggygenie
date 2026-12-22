@@ -15,6 +15,10 @@ flowchart TD
     DB <-->|Vercel only| Blob[Private per-account snapshots]
     DB --> Events[Status and cart feed]
     Events -->|Authenticated SSE| UI
+    Tab[Swiggy tab] -->|Default link| Search[Swiggy search website]
+    Tab -->|Configured hosts| Routes[Swiggy API routes]
+    Routes --> OAuth[Swiggy OAuth with PKCE]
+    Routes --> Food[Swiggy Food MCP]
 ```
 
 ## Code map
@@ -25,6 +29,16 @@ flowchart TD
 - [src/mcp.js](src/mcp.js) registers the same handlers with the official SDK. The server uses a stateless transport per request. All user state lives outside the transport.
 - [src/genie.js](src/genie.js) parses a turn, retrieves cart context, chooses a safe action, calls tools and formats a reply. [src/discovery.js](src/discovery.js) ranks meals by Indian local time and restricts optional model output to a single allowlisted search term.
 - [src/main.jsx](src/main.jsx) renders the conversation, trace, preferences, restaurant browser, cart and orders. The client keeps its bearer token in local storage. The conversation transcript is tab memory only.
+
+## Swiggy session and checkout
+
+[Swiggy.jsx](src/Swiggy.jsx) has its own page, account connection, checkout and tracking. The demo provides optional dish names. A chat message, model suggestion or call to the demo MCP server cannot invoke Swiggy. With no direct configuration, only the connection status endpoint is available and checkout happens on Swiggy.
+
+[swiggy.js](src/swiggy.js) handles OAuth with PKCE, a ten-minute state cookie and an encrypted, HTTP-only access cookie bound to the initiating Twiggy bearer session. The cookie expires within an hour. Local mode uses a process key, so restarting disconnects users. Hosted mode requires a stable server secret and HTTPS. Disconnect clears the browser cookies. The application discards refresh tokens. Saved addresses are read for the connected session and kept out of chat, model prompts and the demo database.
+
+[swiggy-food.js](src/swiggy-food.js) checks live menu results against the profile and rechecks selection and cart before adding. An encrypted ticket binds the choice to its session and profile for five minutes. The review ticket lasts two minutes and covers the cart, bill, payment methods, address and restaurant. Confirmation requires a separate explicit action. The server rereads the cart and address, checks the fingerprint and reserves a hash of the service, restaurant and cart ID before requesting placement. A unique SQLite key or a private create-only Blob blocks repeat submissions. A failed or ambiguous placement leaves the reservation in place. Check Swiggy directly before doing anything else. External cart changes between the last read and the provider call remain possible.
+
+[Swiggy tests](tests/swiggy.test.js) use an isolated database and simulated OAuth and MCP responses, including concurrent confirmations. They never place real orders. The public smoke test checks Swiggy status and places only a simulated demo order.
 
 ## Hosting
 

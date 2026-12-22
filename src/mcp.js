@@ -24,7 +24,10 @@ function createServer(uid, external = false) {
             structuredContent: value,
           }
         } catch (e) {
-          return { isError: true, content: [{ type: 'text', text: e.message }] }
+          return {
+            isError: true,
+            content: [{ type: 'text', text: e.message }],
+          }
         }
       },
     )
@@ -54,7 +57,10 @@ export async function connect(url, token) {
   const client = new Client({ name: 'genie', version: '1.0.0' })
   await client.connect(
     new StreamableHTTPClientTransport(new URL(url), {
-      requestInit: { headers: { Authorization: 'Bearer ' + token } },
+      requestInit: {
+        redirect: 'error',
+        headers: { Authorization: 'Bearer ' + token },
+      },
     }),
   )
   return client

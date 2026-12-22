@@ -20,6 +20,7 @@ import {
 } from './src/store.js'
 import { execute, history, snapshot } from './src/commerce.js'
 import { endpoint, connect, internalClient } from './src/mcp.js'
+import { swiggy, swiggyCallback } from './src/swiggy.js'
 import { reply } from './src/genie.js'
 
 export const app = express()
@@ -60,6 +61,7 @@ function throttle(req, res, next) {
   if (n > 100) return res.status(429).json({ error: 'Try again in a minute.' })
   next()
 }
+app.get('/api/swiggy/callback', swiggyCallback)
 app.use(accountScope)
 app.post('/api/eval/token', throttle, async (req, res) =>
   res.json(await persist(createUser(req.body))),
@@ -99,6 +101,7 @@ app.use(async (req, res, next) => {
       .json({ error: 'Sign in again.' })
   next()
 })
+app.post('/api/swiggy/:action', throttle, swiggy)
 app.post('/mcp', endpoint)
 app.all('/mcp', (req, res) => res.set('Allow', 'POST').sendStatus(405))
 app.post('/api/logout', async (req, res) => {

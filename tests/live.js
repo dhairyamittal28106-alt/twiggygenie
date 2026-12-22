@@ -43,6 +43,10 @@ assert.equal(
 )
 const { token } = await api('eval/token', profile)
 const other = (await api('eval/token', profile)).token
+const swiggy = await api('swiggy/status', {}, token)
+assert.equal(swiggy.connected, false)
+assert.ok(['handoff', 'local', 'staging', 'production'].includes(swiggy.mode))
+console.log('Swiggy mode for a new session:', swiggy.mode)
 const mcp = await connect(base + '/mcp', token)
 try {
   const list = await mcp.listTools()
