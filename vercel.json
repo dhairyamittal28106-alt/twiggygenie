@@ -1,0 +1,15 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "vite",
+  "regions": ["sin1"],
+  "functions": {
+    "api/index.js": {
+      "maxDuration": 60,
+      "includeFiles": "data/*.json"
+    }
+  },
+  "rewrites": [
+    {"source": "/mcp", "destination": "/api/index"},
+    {"source": "/api/:path*", "destination": "/api/index"}
+  ]
+}

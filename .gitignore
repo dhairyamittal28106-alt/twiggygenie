@@ -4,3 +4,6 @@ dist/
 *.sqlite*
 *.log
 .tmp/
+.env.*
+!.env.example
+.vercel

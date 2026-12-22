@@ -5,13 +5,14 @@ flowchart TD
     UI[React chat] -->|POST /api/chat| Agent[Genie dialogue policy]
     Agent -->|Unrecognized requests only| Model[Optional search suggestion]
     Agent --> Client[Official MCP client]
-    Client -->|Bearer token over loopback HTTP| MCP[Streamable HTTP /mcp]
+    Client -->|Local HTTP or in-memory transport| MCP[Streamable HTTP /mcp]
     External[External MCP client] --> MCP
     MCP --> Core[Typed commerce handlers]
     UI -->|Menu and cart controls| API[HTTP commerce endpoints]
     API --> Core
     Core --> Data[Read-only catalogue]
     Core --> DB[(SQLite)]
+    DB <-->|Vercel only| Blob[Private per-account snapshots]
     DB --> Events[Status and cart feed]
     Events -->|Authenticated SSE| UI
 ```
@@ -24,6 +25,14 @@ flowchart TD
 - [src/mcp.js](src/mcp.js) registers the same handlers with the official SDK. The server uses a stateless transport per request. All user state lives outside the transport.
 - [src/genie.js](src/genie.js) parses a turn, retrieves cart context, chooses a safe action, calls tools and formats a reply. [src/discovery.js](src/discovery.js) ranks meals by Indian local time and restricts optional model output to a single allowlisted search term.
 - [src/main.jsx](src/main.jsx) renders the conversation, trace, preferences, restaurant browser, cart and orders. The client keeps its bearer token in local storage. The conversation transcript is tab memory only.
+
+## Hosting
+
+On Vercel, each request has a separate in-memory SQLite database scoped with AsyncLocalStorage. A guest gets a random account locator and a registered user gets a locator derived from their normalized email. A locator alone never authenticates the user. A bearer token also carries a random session secret checked against the stored token digest. The server reads private account snapshots from Vercel Blob without CDN caching. It requests uncompressed content to preserve the storage version identifier on large responses.
+
+Changes are persisted before success is returned. An existing snapshot requires an exact ETag match and initial creation disallows overwriting. Concurrent writers cannot both persist a checkout from the same preview. A losing request has to reload current state and review again. The hosted chat runs the official SDK over paired in-memory transports so all calls in a turn share the same private snapshot. External assistants use Streamable HTTP at /mcp. The live deployment test exercises this boundary.
+
+This design suits a small demo. The snapshot grows with the order history and is read as a whole. Storage operations and active event streams consume free-tier quotas. A larger installation should move to transactional shared storage.
 
 ## Data model
 
@@ -55,9 +64,9 @@ The optional language model receives no address from the profile, credentials, r
 
 The Haversine distance uses the restaurant and profile coordinates, with a city-centre fallback. Travel minutes equal distance in km multiplied by 2.5 and rounded up (24 km/h). Dish ETA adds prep_minutes. One kitchen prepares items in parallel, so the cart uses its slowest ETA. Search uses restaurant rating and per-dish price and ETA. The dataset's is_open flag is authoritative.
 
-Status is computed from elapsed time since creation. Every ORDER_STEP_MS the order moves from PLACED to ACCEPTED, PREPARING, OUT_FOR_DELIVERY and DELIVERED. Cancellation is possible in the first two stages only. The event stream checks for changes every 1.2 seconds. This accelerated clock is independent of the estimate shown to a diner.
+Status is computed from elapsed time since creation. Every ORDER_STEP_MS the order moves from PLACED to ACCEPTED, PREPARING, OUT_FOR_DELIVERY and DELIVERED. Cancellation is possible in the first two stages only. The local event stream checks every 1.2 seconds. On Vercel it computes status every five seconds, refreshes the shared snapshot about every 15 seconds and reconnects after 49 seconds. This accelerated clock is independent of the estimate shown to a diner.
 
-A single write-serialized SQLite process and a small in-memory catalogue keep setup simple. Multiple replicas would require a shared database and coordinated event delivery. Before broader use, add guest retention limits, production rate limiting at the trusted proxy, hardened browser sessions and a geocoder. Menu metadata alone cannot guarantee the absence of cross-contact.
+For local development a single write-serialized SQLite process and a small in-memory catalogue keep setup simple. Multiple replicas would require a shared database and coordinated event delivery. Before broader use, add guest retention limits, production rate limiting at the trusted proxy, hardened browser sessions and a geocoder. Menu metadata alone cannot guarantee the absence of cross-contact.
 
 ## Walkthrough exercise
 

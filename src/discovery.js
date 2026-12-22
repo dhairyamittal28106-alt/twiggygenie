@@ -2,7 +2,9 @@ import { z } from 'zod'
 
 // Optional tool-calling model. It can only request a catalogue search.
 export async function discover(text, choices) {
-  const { GENIE_MODEL, GENIE_CHAT_URL, GENIE_API_KEY } = process.env
+  const GENIE_MODEL = process.env.GENIE_MODEL?.trim()
+  const GENIE_CHAT_URL = process.env.GENIE_CHAT_URL?.trim()
+  const GENIE_API_KEY = process.env.GENIE_API_KEY?.trim()
   if (!GENIE_MODEL || !GENIE_CHAT_URL) return
   const schema = z.strictObject({ query: z.enum(choices) })
   try {

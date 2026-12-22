@@ -1,3 +1,5 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
+import { get as readBlob, put, BlobPreconditionFailedError } from '@vercel/blob'
 import { DatabaseSync } from 'node:sqlite'
 import { randomBytes, createHash } from 'node:crypto'
 import { z } from 'zod'
@@ -45,8 +47,11 @@ export const items = new Map(dishes.map((d) => [d.id, d]))
 export const menus = new Map(
   shops.map((r) => [r.id, dishes.filter((d) => d.restaurant_id === r.id)]),
 )
-export const db = new DatabaseSync(process.env.DB_PATH || 'twiggy.sqlite')
-db.exec(`
+const context = new AsyncLocalStorage()
+const hosted = Boolean(process.env.VERCEL && process.env.NODE_ENV !== 'test')
+function open(path) {
+  const database = new DatabaseSync(path)
+  database.exec(`
 PRAGMA journal_mode=WAL;
 PRAGMA busy_timeout=5000;
 CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY,email TEXT UNIQUE,password TEXT,profile TEXT NOT NULL,cart TEXT DEFAULT '[]',version INTEGER DEFAULT 0,chat TEXT DEFAULT '{}');
@@ -55,6 +60,108 @@ CREATE TABLE IF NOT EXISTS previews(id TEXT PRIMARY KEY,uid INTEGER REFERENCES u
 CREATE TABLE IF NOT EXISTS orders(id TEXT PRIMARY KEY,uid INTEGER REFERENCES users(id),snapshot TEXT,created INTEGER,cancelled INTEGER DEFAULT 0);
 CREATE INDEX IF NOT EXISTS user_orders ON orders(uid,created DESC);
 `)
+  return database
+}
+const local = hosted ? null : open(process.env.DB_PATH || 'twiggy.sqlite')
+const current = () => local || context.getStore().database
+export const db = {
+  prepare: (sql) => current().prepare(sql),
+  exec: (sql) => current().exec(sql),
+}
+const tables = ['users', 'sessions', 'previews', 'orders']
+function serialize(database) {
+  return JSON.stringify(
+    Object.fromEntries(
+      tables.map((name) => [
+        name,
+        database.prepare('SELECT * FROM ' + name).all(),
+      ]),
+    ),
+  )
+}
+async function restore(account) {
+  const blob = await readBlob(account.path, {
+    access: 'private',
+    useCache: false,
+    // Avoid a weak ETag from transfer compression on larger order snapshots.
+    headers: { 'Accept-Encoding': 'identity' },
+    ifNoneMatch: account.etag,
+  })
+  if (!blob || blob.statusCode === 304) return
+  const contents = await new Response(blob.stream).json()
+  const db = open(':memory:')
+  for (const table of tables) {
+    for (const row of contents[table]) {
+      const values = Object.values(row)
+      db.prepare(
+        'INSERT INTO ' +
+          table +
+          ' VALUES (' +
+          values.map(() => '?').join(',') +
+          ')',
+      ).run(...values)
+    }
+  }
+  account.database.close()
+  account.database = db
+  account.etag = blob.blob.etag.replace(/^W\//, '')
+  account.initial = serialize(db)
+}
+export async function accountScope(req, res, next) {
+  if (!hosted) return next()
+  const fresh = req.path === '/api/eval/token'
+  const byEmail = ['/api/signup', '/api/login'].includes(req.path)
+  const id = fresh
+    ? digest(key())
+    : byEmail
+      ? digest(String(req.body?.email).toLowerCase())
+      : req.headers.authorization?.match(
+          /^Bearer ([a-f0-9]{64})\.[a-zA-Z0-9_-]{43}$/i,
+        )?.[1]
+  if (!id)
+    return res
+      .status(401)
+      .set('WWW-Authenticate', 'Bearer')
+      .json({ error: 'Bearer token required.' })
+  const account = {
+    id,
+    path: 'accounts/' + id + '.json',
+    database: open(':memory:'),
+  }
+  account.initial = serialize(account.database)
+  if (!fresh) await restore(account)
+  req.accountId = id
+  res.once('finish', () => account.database.close())
+  context.run(account, next)
+}
+export async function refreshAccount() {
+  if (hosted) await restore(context.getStore())
+}
+// Persist all changes from one HTTP request in a single conditional write.
+// A concurrent request must start over from a new snapshot if the ETag changed.
+export async function persist(value) {
+  if (!hosted) return value
+  const account = context.getStore()
+  const body = serialize(account.database)
+  if (body === account.initial) return value
+  try {
+    const result = await put(account.path, body, {
+      access: 'private',
+      contentType: 'application/octet-stream',
+      addRandomSuffix: false,
+      ...(account.etag
+        ? { allowOverwrite: true, ifMatch: account.etag }
+        : { allowOverwrite: false }),
+    })
+    account.etag = result.etag
+    account.initial = body
+    return value
+  } catch (e) {
+    if (e instanceof BlobPreconditionFailedError)
+      throw Error('Your cart changed. Please review it again.')
+    throw Error('Could not save changes. Please retry.')
+  }
+}
 export const get = (sql, ...params) => db.prepare(sql).get(...params)
 export const run = (sql, ...params) => db.prepare(sql).run(...params)
 export function transaction(fn) {
@@ -74,7 +181,7 @@ export function check(ok, message) {
 export const key = () => randomBytes(32).toString('base64url')
 const digest = (t) => createHash('sha256').update(t).digest('hex')
 export function session(uid) {
-  const token = key()
+  const token = hosted ? context.getStore().id + '.' + key() : key()
   run('DELETE FROM sessions WHERE expires<=?', Date.now())
   run(
     'INSERT INTO sessions VALUES(?,?,?)',

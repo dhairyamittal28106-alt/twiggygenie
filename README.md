@@ -1,5 +1,7 @@
 # Twiggy Genie
 
+[Open the live app](https://twiggygenie-bice.vercel.app) · [MCP endpoint](https://twiggygenie-bice.vercel.app/mcp) (authenticated POST)
+
 Order a simulated meal in chat, browse menus, or connect an MCP client. The catalogue contains the supplied 120 restaurants and 3,000 dishes across six cities. No payments or real deliveries occur.
 
 ## Run locally
@@ -32,16 +34,16 @@ Restart the server after updating these settings. If the model times out after 2
 
 ## Connect an MCP client
 
-Start the app and create a fresh user in PowerShell.
+Create a fresh user in PowerShell. For local testing set $base to http://localhost:3000.
 
 ```powershell
-$base = 'http://localhost:3000'
+$base = 'https://twiggygenie-bice.vercel.app'
 $profile = '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
 $session = Invoke-RestMethod -Method Post -Uri "$base/api/eval/token" -ContentType 'application/json' -Body $profile
 $session.token
 ```
 
-The response is `{"token":"..."}`. In an MCP client supporting Streamable HTTP, use `http://localhost:3000/mcp` and set `Authorization: Bearer <token>`. For a remote host replace the origin in both URLs. Each POST /api/eval/token creates an independent user. Keep the same token throughout a task. Sessions expire after seven days. Keep tokens private.
+The response is `{"token":"..."}`. In an MCP client supporting Streamable HTTP, use `https://twiggygenie-bice.vercel.app/mcp` and set `Authorization: Bearer <token>`. For a remote host replace the origin in both URLs. Each POST /api/eval/token creates an independent user. Keep the same token throughout a task. Sessions expire after seven days. Keep tokens private.
 
 The official SDK client in [src/mcp.js](src/mcp.js) is used by Genie and by the integration suite. Run `npm test` to check tool discovery, schemas and checkout over MCP.
 
@@ -87,6 +89,12 @@ Intent 5 cannot reach checkout with a ₹400 budget in Pune. Its first-turn chec
 - **Data limits** include approximate ETA and only the recorded allergens. Address text is a label. Supply both latitude and longitude for location-specific ETA. Otherwise the city centre is used. Food photographs illustrate dish types.
 
 ## Deployment
+
+The live site runs on Vercel Hobby in Singapore. The Vite frontend is static and [api/index.js](api/index.js) serves Express routes via [vercel.json](vercel.json). Link a private Vercel Blob store to production with BLOB_READ_WRITE_TOKEN. The server reads and conditionally saves one private snapshot per user. Configure the three optional GENIE variables as production secrets and run `npx vercel deploy --prod` from the linked directory. This deployment uses the CLI. Publishing Git commits alone does not update the live site.
+
+Run `node tests/live.js https://twiggygenie-bice.vercel.app` to check public access, the real remote MCP client, chat, guardrails, cross-user isolation, duplicate placement, tracking and cancellation. This creates two guest profiles and one simulated order. Free storage and function quotas apply. Use disposable profiles and fictional delivery labels for this demo.
+
+### Standalone deployment
 
 Use one long-lived Node process and writable persistent storage. Build with `npm ci && npm run build` and start with `npm start`. Set PORT and DB_PATH through the host. The Dockerfile uses a non-root process and expects a writable volume at /var/lib/twiggy.
 
