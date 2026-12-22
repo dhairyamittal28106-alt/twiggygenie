@@ -20,6 +20,16 @@ Try “Something spicy under ₹300”, “make it two”, then “yes”. Use O
 
 No environment file is required. To override settings copy [.env.example](.env.example) to `.env`. The default database is `twiggy.sqlite`. Set GENIE_CHAT_URL (full chat completions URL) and GENIE_MODEL to enable optional model-assisted discovery. Provide GENIE_API_KEY if needed. Unrecognized food messages can then be sent to that provider with a list of allowed search terms. Leave these settings empty for local text processing. Browser voice services may separately process speech.
 
+For OpenRouter, use the following settings in the ignored local environment file or your hosting provider's secret settings. Never put a real key in the example file, client bundle or Git history.
+
+```dotenv
+GENIE_CHAT_URL=https://openrouter.ai/api/v1/chat/completions
+GENIE_MODEL=openrouter/free
+GENIE_API_KEY=
+```
+
+Restart the server after updating these settings. If the model times out after 20 seconds or gives an unsupported response, Genie falls back to clarification.
+
 ## Connect an MCP client
 
 Start the app and create a fresh user in PowerShell.
@@ -72,7 +82,7 @@ Intent 5 cannot reach checkout with a ₹400 budget in Pune. Its first-turn chec
 ## Feature status and limitations
 
 - **Commerce and MCP** use SQLite, Express, Zod and the official TypeScript SDK. Carts are single-restaurant. The simulator advances every 15 seconds by default.
-- **Genie** uses a deterministic parser for catalogue queries, edits, clarification, reviews and checkout. It supports some Hinglish phrases such as “do dosa”, “kuch teekha” and “haan”. Unusual wording and multi-dish requests may require separate turns. The optional model can only suggest searches. It was tested with a mock provider.
+- **Genie** uses a deterministic parser for catalogue queries, edits, clarification, reviews and checkout. It supports some Hinglish phrases such as “do dosa”, “kuch teekha” and “haan”. Unusual wording and multi-dish requests may require separate turns. The optional model can only suggest searches. Tests use a mock provider. A live OpenRouter check also mapped “fluffy steamed cakes served with lentil stew and coconut chutney” to Idli Sambar, called the search tool and left the cart empty.
 - **Web app** includes streamed replies, tool traces, pushed cart and order updates, time-of-day ranking, single-dish reorder memory and browser-dependent speech input and output. Voice needs browser support and permission. Group links and weather integration are absent.
 - **Data limits** include approximate ETA and only the recorded allergens. Address text is a label. Supply both latitude and longitude for location-specific ETA. Otherwise the city centre is used. Food photographs illustrate dish types.
 

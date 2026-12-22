@@ -8,13 +8,17 @@ export async function discover(text, choices) {
   try {
     const response = await fetch(GENIE_CHAT_URL, {
       method: 'POST',
-      signal: AbortSignal.timeout(5000),
+      signal: AbortSignal.timeout(20000),
       headers: {
         'Content-Type': 'application/json',
         ...(GENIE_API_KEY ? { Authorization: 'Bearer ' + GENIE_API_KEY } : {}),
       },
       body: JSON.stringify({
         model: GENIE_MODEL,
+        max_tokens: 512,
+        ...(GENIE_MODEL === 'openrouter/free'
+          ? { reasoning: { effort: 'none' } }
+          : {}),
         messages: [
           {
             role: 'system',
