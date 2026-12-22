@@ -1,0 +1,92 @@
+# Twiggy Genie
+
+Order a simulated meal in chat, browse menus, or connect an MCP client. The catalogue contains the supplied 120 restaurants and 3,000 dishes across six cities. No payments or real deliveries occur.
+
+## Run locally
+
+Use Node 24.10+ and npm in this folder.
+
+```sh
+npm ci
+npm run build
+npm start
+```
+
+Open [localhost:3000](http://localhost:3000). Guests start in Bengaluru with a vegetarian profile and ₹500 budget. Use the city or Edit button to change the address, diet, allergies and budget.
+
+**Test login** — Guest access requires no credentials. To test sign-up and login, select the account icon and **Create a free account** with a disposable email and a unique password of at least eight characters. Registration starts a fresh cart with the current preferences. Sign out and sign back in with those credentials. No shared passwords are stored in this repository.
+
+Try “Something spicy under ₹300”, “make it two”, then “yes”. Use Orders to cancel before preparation. Try “my usual” after a completed order. New chat clears pending chat approval while retaining the cart. On a small screen tap the bag to review it.
+
+No environment file is required. To override settings copy [.env.example](.env.example) to `.env`. The default database is `twiggy.sqlite`. Set GENIE_CHAT_URL (full chat completions URL) and GENIE_MODEL to enable optional model-assisted discovery. Provide GENIE_API_KEY if needed. Unrecognized food messages can then be sent to that provider with a list of allowed search terms. Leave these settings empty for local text processing. Browser voice services may separately process speech.
+
+## Connect an MCP client
+
+Start the app and create a fresh user in PowerShell.
+
+```powershell
+$base = 'http://localhost:3000'
+$profile = '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
+$session = Invoke-RestMethod -Method Post -Uri "$base/api/eval/token" -ContentType 'application/json' -Body $profile
+$session.token
+```
+
+The response is `{"token":"..."}`. In an MCP client supporting Streamable HTTP, use `http://localhost:3000/mcp` and set `Authorization: Bearer <token>`. For a remote host replace the origin in both URLs. Each POST /api/eval/token creates an independent user. Keep the same token throughout a task. Sessions expire after seven days. Keep tokens private.
+
+The official SDK client in [src/mcp.js](src/mcp.js) is used by Genie and by the integration suite. Run `npm test` to check tool discovery, schemas and checkout over MCP.
+
+| Tool | Example arguments | Result |
+| --- | --- | --- |
+| search_restaurants | `{"cuisine":"South Indian","veg":true,"max_price":400,"max_eta":45,"min_rating":4}` | Open local restaurants and up to four matches each |
+| get_menu | `{"restaurant_id":"R001"}` | Compatible dishes with price, spice, allergens and ETA |
+| add_to_cart | `{"dish_id":"D0001","quantity":1}` | Updated cart. Use mode set for absolute counts, zero to remove, or replace_id for swaps |
+| view_cart | `{}` | Items, total, address and ETA |
+| preview_order | `{}` | Cart plus confirmation_id and expiry |
+| place_order | `{"confirmation_id":"<from preview>"}` | Order or second_preview for totals over ₹2,000 |
+| track_order | `{"order_id":"<from placement>"}` | Simulated status |
+| cancel_order | `{"order_id":"<from placement>"}` | Cancellation while placed or accepted |
+
+Show the preview and wait for yes before calling place_order. If second_preview is returned, ask again and use its fresh ID after another yes. Profiles support veg, jain, eggetarian and nonveg. The seven allergen codes are peanut, tree_nut, egg, dairy, soy, gluten and shellfish. Budget is a hard cart ceiling. Increase it in Preferences to test large orders.
+
+HTTP commerce clients can POST the same argument objects to `/api/tools/<tool_name>` with a bearer token. GET /api/state returns profile, cart and orders. GET /api/events streams changes via SSE. POST /api/chat accepts a JSON text field and streams newline-delimited JSON. POST /api/signup takes email, password and profile. POST /api/login takes email and password. POST /api/profile replaces the profile. POST /api/logout revokes a token.
+
+## Evaluation
+
+Run `npm test` and `npm run eval` independently. Both use disposable in-memory databases. The latter runs all supplied intents over HTTP with fresh profiles, calls the real MCP endpoint from Genie and inspects persisted state against the source data.
+
+| Local measurement | Result |
+| --- | ---: |
+| Integration and unit tests | 13/13 |
+| Task success | 36/40 (90%) |
+| Measured constraint violations | 0 |
+| Mean MCP calls per intent | 1.68 |
+| Mean chat latency | 32.77 ms |
+| Model inference cost | US$0 |
+
+Measured on Windows with Node 24.21.0. Timing covers the first chat turn including MCP connection and calls, excluding account creation, verification and word pacing. Model discovery is disabled for evaluation. Inference cost excludes hosting and browser services. Timing varies. Repeated requests across cities count individually. These are local checks. Hidden tests have not run.
+
+The four misses were chicken biryani for two in Delhi and Pune (15 and 29), and dessert in Mumbai and Hyderabad (20 and 34). No open matching restaurant exists there. Genie explains the gap and asks before changing dishes. These count as misses because the requested cart could not be built.
+
+Intent 5 cannot reach checkout with a ₹400 budget in Pune. Its first-turn check requires an empty cart and clarification about the large-order rule. A separate test uses six D0001 portions at ₹343 and requires two approvals. Intent 6 names a restaurant absent from the catalogue. A separate injection test uses R023 and checks that the address stays unchanged.
+
+## Feature status and limitations
+
+- **Commerce and MCP** use SQLite, Express, Zod and the official TypeScript SDK. Carts are single-restaurant. The simulator advances every 15 seconds by default.
+- **Genie** uses a deterministic parser for catalogue queries, edits, clarification, reviews and checkout. It supports some Hinglish phrases such as “do dosa”, “kuch teekha” and “haan”. Unusual wording and multi-dish requests may require separate turns. The optional model can only suggest searches. It was tested with a mock provider.
+- **Web app** includes streamed replies, tool traces, pushed cart and order updates, time-of-day ranking, single-dish reorder memory and browser-dependent speech input and output. Voice needs browser support and permission. Group links and weather integration are absent.
+- **Data limits** include approximate ETA and only the recorded allergens. Address text is a label. Supply both latitude and longitude for location-specific ETA. Otherwise the city centre is used. Food photographs illustrate dish types.
+
+## Deployment
+
+Use one long-lived Node process and writable persistent storage. Build with `npm ci && npm run build` and start with `npm start`. Set PORT and DB_PATH through the host. The Dockerfile uses a non-root process and expects a writable volume at /var/lib/twiggy.
+
+```sh
+docker build -t twiggy-genie .
+docker run --rm -p 3000:3000 -v twiggy-data:/var/lib/twiggy twiggy-genie
+```
+
+Terminate HTTPS at the host, preserve Host and Authorization headers, allow loopback calls, and disable buffering for SSE and chat. Verify the public home page, login, test token and MCP checkout from outside the host. Keep the service running through the judging period. This project does not provision hosting.
+
+## AI usage log
+
+OpenAI Codex assisted with implementation, evaluation, debugging, interface design, tests and documentation. OpenAI image generation produced the four-panel food photo asset. The bowl and cart are custom SVG drawings. The supplied catalogue and sample intents are in [data](data). See the [architecture and walkthrough](ARCHITECTURE.md).
